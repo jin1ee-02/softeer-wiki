@@ -1,1 +1,13 @@
+# Softeer Wiki
 소프티어 DE/DA 9기 이재진
+
+## 목차
+
+### 회고
+- [2026-12-28](retrospective/2026-12-28.md)
+
+### TIL
+- [데이터 모델링](til/data-modeling.md)
+
+### 미션
+- [W1M1](missions/w1m1.md)
