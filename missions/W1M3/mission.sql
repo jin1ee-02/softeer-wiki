@@ -264,6 +264,44 @@ SELECT sales_month, sales,
 FROM monthly_sales
 ORDER BY sales_month;
 
+-- 2-3 참고 (1). 월별로 결제가 며칠에 걸쳐 있는가?
+SELECT DATE_FORMAT(payment_date, '%Y-%m') AS sales_month,
+       COUNT(DISTINCT DATE(payment_date)) AS active_days,
+       COUNT(DISTINCT payment_date)       AS distinct_times,
+       COUNT(*)                           AS payment_count,
+       MIN(payment_date)                  AS first_payment,
+       MAX(payment_date)                  AS last_payment
+FROM payment
+GROUP BY sales_month
+ORDER BY sales_month;
+
+-- 2-3 참고 (2). 같은 시각에 가장 많이 몰린 대여
+SELECT rental_date, COUNT(*) AS rental_count
+FROM rental
+GROUP BY rental_date
+ORDER BY rental_count DESC, rental_date
+LIMIT 3;
+
+-- 2-3 참고 (3). 몰린 대여, 미반납, 0원 결제는 서로 관련이 있는가?
+SELECT CASE WHEN r.rental_date = '2006-02-14 15:16:03'
+            THEN 'bulk (2006-02-14 15:16:03)' ELSE 'others' END AS rental_group,
+       COUNT(*)                   AS rental_count,
+       SUM(r.return_date IS NULL) AS not_returned,
+       SUM(p.amount = 0)          AS zero_payment,
+       SUM(p.amount)              AS sales
+FROM rental AS r
+JOIN payment AS p ON p.rental_id = r.rental_id
+GROUP BY rental_group
+ORDER BY rental_group;
+
+-- 2-3 참고 (4). 금액 이상값: NULL, 0원, 최댓값
+SELECT SUM(amount IS NULL)   AS null_amount,
+       SUM(amount = 0)       AS zero_amount,
+       MIN(amount)           AS min_amount,
+       ROUND(AVG(amount), 2) AS avg_amount,
+       MAX(amount)           AS max_amount
+FROM payment;
+
 
 -- ============================================================
 -- 6. STEP 3 - 검증 쿼리
@@ -309,46 +347,48 @@ FROM (SELECT r.rental_id, COUNT(p.payment_id) AS cnt
       LEFT JOIN payment AS p ON p.rental_id = r.rental_id
       GROUP BY r.rental_id) AS b;
 
--- 검증 2. 월별 매출 (STEP 2-3)
--- 가설: 2006-02의 매출은 정상적인 한 달의 영업 결과다.
+-- 검증 2. 고객 등급별 매출 (STEP 2-2)
+-- 가설: 모든 결제는 그 대여를 한 고객에게 연결되어 있어, 고객별 총 결제액과 등급을 믿을 수 있다.
 
--- V2-1. 월별로 결제가 며칠에 걸쳐 있는가?
-SELECT DATE_FORMAT(payment_date, '%Y-%m') AS sales_month,
-       COUNT(DISTINCT DATE(payment_date)) AS active_days,
-       COUNT(DISTINCT payment_date)       AS distinct_times,
-       COUNT(*)                           AS payment_count,
-       MIN(payment_date)                  AS first_payment,
-       MAX(payment_date)                  AS last_payment
-FROM payment
-GROUP BY sales_month
-ORDER BY sales_month;
+-- V2-1. 대여 이력이나 결제 이력 중 한쪽만 있는 고객이 있는가?
+SELECT SUM(has_rental = 1 AND has_payment = 0) AS rental_only,
+       SUM(has_rental = 0 AND has_payment = 1) AS payment_only,
+       SUM(has_rental = 1 AND has_payment = 1) AS both_exist
+FROM (SELECT c.customer_id,
+             EXISTS (SELECT 1 FROM rental  AS r WHERE r.customer_id = c.customer_id) AS has_rental,
+             EXISTS (SELECT 1 FROM payment AS p WHERE p.customer_id = c.customer_id) AS has_payment
+      FROM customer AS c) AS t;
 
--- V2-2. 같은 시각에 가장 많이 몰린 대여
-SELECT rental_date, COUNT(*) AS rental_count
-FROM rental
-GROUP BY rental_date
-ORDER BY rental_count DESC, rental_date
-LIMIT 3;
+-- V2-2. 결제한 고객과 대여한 고객이 같은가?
+SELECT COUNT(*)                                         AS all_payments,
+       COALESCE(SUM(r.rental_id IS NULL), 0)            AS no_rental,
+       COALESCE(SUM(p.customer_id <> r.customer_id), 0) AS different_customer
+FROM payment AS p
+LEFT JOIN rental AS r ON r.rental_id = p.rental_id;
 
--- V2-3. 몰린 대여, 미반납, 0원 결제는 서로 관련이 있는가?
-SELECT CASE WHEN r.rental_date = '2006-02-14 15:16:03'
-            THEN 'bulk (2006-02-14 15:16:03)' ELSE 'others' END AS rental_group,
-       COUNT(*)                   AS rental_count,
-       SUM(r.return_date IS NULL) AS not_returned,
-       SUM(p.amount = 0)          AS zero_payment,
-       SUM(p.amount)              AS sales
-FROM rental AS r
-JOIN payment AS p ON p.rental_id = r.rental_id
-GROUP BY rental_group
-ORDER BY rental_group;
-
--- V2-4. 금액 이상값: NULL, 0원, 최댓값
-SELECT SUM(amount IS NULL)   AS null_amount,
-       SUM(amount = 0)       AS zero_amount,
-       MIN(amount)           AS min_amount,
-       ROUND(AVG(amount), 2) AS avg_amount,
-       MAX(amount)           AS max_amount
-FROM payment;
+-- V2-3. 등급별 고객 수와 매출의 합이 전체와 같은가?
+WITH customer_total AS (
+    SELECT c.customer_id, COALESCE(SUM(p.amount), 0) AS total_payment
+    FROM customer AS c
+    LEFT JOIN payment AS p ON p.customer_id = c.customer_id
+    GROUP BY c.customer_id
+),
+grade_summary AS (
+    SELECT CASE
+               WHEN total_payment >= 150 THEN 'VIP'
+               WHEN total_payment >= 75  THEN 'NORMAL'
+               ELSE 'LIGHT'
+           END                AS grade,
+           COUNT(*)           AS customer_count,
+           SUM(total_payment) AS total_sales
+    FROM customer_total
+    GROUP BY grade
+)
+SELECT SUM(customer_count)               AS grade_customers,
+       (SELECT COUNT(*) FROM customer)   AS all_customers,
+       SUM(total_sales)                  AS grade_sales,
+       (SELECT SUM(amount) FROM payment) AS all_sales
+FROM grade_summary;
 
 
 -- ============================================================
