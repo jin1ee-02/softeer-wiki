@@ -10,6 +10,7 @@
 
 ### TIL
 - [데이터 모델링](til/data-modeling.md)
+- [Git과 GitHub](til/git.md)
 
 ### 미션
 - [W1M1](missions/W1M1)
