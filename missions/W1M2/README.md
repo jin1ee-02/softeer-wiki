@@ -175,3 +175,50 @@ Host-only에서는 VM이 인터넷에 연결되지 않는다. MySQL을 설치할
 | 내 PC 개발, 자동 테스트 | 컨테이너 | 금방 만들고 지울 수 있고, 팀원 환경이 똑같아진다. |
 | 규정상 클라우드 불가, 특수한 설정 필요 | VM이나 물리 서버 | OS까지 직접 제어할 수 있다. |
 | DB 전담팀이 있는 대규모 서비스 | VM 또는 관리형 | 직접 운영하는 편이 쌀 수도 있어 비교가 필요하다. |
+
+## 7. 보너스
+
+### SQL Injection
+
+`W1M2.ipynb`의 7번에서 재현했다. 이메일 입력값으로 `' OR '1'='1`을 넣었을 때의 결과다.
+
+| 방법 | 결과 |
+|---|---|
+| f-string으로 SQL 조립 | 조건이 항상 참이 되어 회원 5명이 모두 조회됨 |
+| 파라미터 바인딩 | 입력값 전체가 문자열 하나로 처리되어 0건 |
+
+### 재부팅 후 자동 시작
+
+부팅할 때 시작되도록 설정되어 있는지 확인하고, `sudo reboot`로 VM을 재부팅한 뒤 VM과 MySQL이 켜진 시각을 비교했다.
+
+```
+$ systemctl is-enabled mysql
+enabled
+
+$ uptime -s
+2026-12-31 06:01:31
+
+$ systemctl show mysql -p ActiveEnterTimestamp
+ActiveEnterTimestamp=Thu 2026-12-31 06:01:36 UTC
+```
+
+VM이 켜지고 5초 뒤에 MySQL이 시작되었다. 부팅하면서 자동으로 켜진 것이다.
+
+### 백업과 복원
+
+`softeer` DB를 파일로 백업하고 새 DB `softeer_restore`에 복원했다.
+
+```bash
+sudo mysqldump --single-transaction softeer > softeer_backup.sql
+sudo mysql -e "CREATE DATABASE softeer_restore CHARACTER SET utf8mb4"
+sudo mysql softeer_restore < softeer_backup.sql
+```
+
+`--single-transaction`은 한 시점의 데이터를 기준으로 백업하는 옵션이다. 테이블을 잠그지 않아 백업하는 동안에도 DB를 쓸 수 있다.
+
+두 DB의 행 수가 같은 것을 확인했다.
+
+| 테이블 | `softeer` | `softeer_restore` |
+|---|---|---|
+| `member` | 5 | 5 |
+| `orders` | 8 | 8 |
