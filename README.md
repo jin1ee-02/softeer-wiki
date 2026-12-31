@@ -14,4 +14,4 @@
 ### 미션
 - [W1M1](missions/W1M1)
 - [W1M2](missions/W1M2)
-- [W1M2](missions/W1M3)
+- [W1M3](missions/W1M3)
