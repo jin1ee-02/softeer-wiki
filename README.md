@@ -12,4 +12,6 @@
 - [데이터 모델링](til/data-modeling.md)
 
 ### 미션
-- [W1M1](missions/w1m1.md)
+- [W1M1](missions/W1M1)
+- [W1M2](missions/W1M2)
+- [W1M2](missions/W1M3)
